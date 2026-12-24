@@ -1,0 +1,4 @@
+model,cv_roc_auc,accuracy,precision,recall,f1,roc_auc
+Logistic Regression,0.761,0.745,0.552,0.8,0.653,0.807
+Decision Tree,0.689,0.64,0.44,0.733,0.55,0.689
+Random Forest,0.794,0.755,0.571,0.733,0.642,0.807
