@@ -22,22 +22,42 @@ is used instead.
 
 Sex, marital status and foreign worker status are not used by the model. Age is kept.
 
+## Method
+
+- 80/20 stratified split.
+- Each model is tuned with 5-fold grid search on the training set, scored by ROC-AUC.
+- The model with the best cross-validation score is chosen.
+- The decision threshold is set on out-of-fold training predictions to minimise cost. A missed
+  bad applicant costs 5 and a rejected good one costs 1, as given in the dataset notes.
+
 ## Results
 
-Test set of 200 applicants. Precision, recall and F1 are for the "bad" class.
+Test set of 200 applicants. Precision, recall and F1 are for the "bad" class, at threshold 0.5.
 
 | Model | CV ROC-AUC | Accuracy | Precision | Recall | F1 | ROC-AUC |
 |---|---|---|---|---|---|---|
-| Logistic Regression | 0.761 | 0.745 | 0.552 | 0.800 | 0.653 | 0.807 |
-| Decision Tree | 0.689 | 0.640 | 0.440 | 0.733 | 0.550 | 0.689 |
-| Random Forest | 0.794 | 0.755 | 0.571 | 0.733 | 0.642 | 0.807 |
+| Logistic Regression | 0.773 | 0.750 | 0.558 | 0.800 | 0.658 | 0.801 |
+| Decision Tree | 0.715 | 0.625 | 0.429 | 0.750 | 0.545 | 0.734 |
+| Random Forest | 0.796 | 0.775 | 0.615 | 0.667 | 0.640 | 0.800 |
 
-Random Forest is chosen because it has the best cross-validation score.
-On the test set it is about level with Logistic Regression.
+Random Forest has the best cross-validation score. On the test set it is about level with
+Logistic Regression.
+
+Effect of the threshold on Random Forest:
+
+| Threshold | Precision | Recall | F1 | Cost |
+|---|---|---|---|---|
+| 0.50 | 0.615 | 0.667 | 0.640 | 125 |
+| 0.32 | 0.421 | 0.883 | 0.570 | 108 |
+
+The lower threshold catches many more bad applicants and lowers the cost, but it also rejects
+more good ones.
 
 ![ROC curves](results/roc_curve.png)
 
 ![Confusion matrix](results/confusion_matrix.png)
+
+![Feature importance](results/feature_importance.png)
 
 ## Run
 
