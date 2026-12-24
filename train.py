@@ -6,10 +6,12 @@ import matplotlib.pyplot as plt
 import pandas as pd
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import RandomForestClassifier
+from sklearn.inspection import permutation_importance
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (ConfusionMatrixDisplay, RocCurveDisplay, accuracy_score,
                              f1_score, precision_score, recall_score, roc_auc_score)
-from sklearn.model_selection import StratifiedKFold, cross_val_score, train_test_split
+from sklearn.model_selection import (GridSearchCV, StratifiedKFold, cross_val_predict,
+                                     train_test_split)
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.tree import DecisionTreeClassifier
@@ -17,6 +19,9 @@ from sklearn.tree import DecisionTreeClassifier
 from features import load_data
 
 SEED = 42
+# from the dataset notes: missing a bad applicant costs 5x more than rejecting a good one
+COST_MISSED_BAD = 5
+COST_REJECTED_GOOD = 1
 
 
 def build_pipeline(model, X):
@@ -34,22 +39,28 @@ def main():
     X_train, X_test, y_train, y_test = train_test_split(
         X, y, test_size=0.2, stratify=y, random_state=SEED)
 
+    # each model with the settings to search over
     models = {
-        "Logistic Regression": LogisticRegression(max_iter=1000, class_weight="balanced"),
-        "Decision Tree": DecisionTreeClassifier(
-            max_depth=5, min_samples_leaf=20, class_weight="balanced", random_state=SEED),
-        "Random Forest": RandomForestClassifier(
-            n_estimators=300, min_samples_leaf=5, class_weight="balanced", random_state=SEED),
+        "Logistic Regression": (
+            LogisticRegression(max_iter=2000, class_weight="balanced"),
+            {"model__C": [0.01, 0.03, 0.1, 0.3, 1, 3]}),
+        "Decision Tree": (
+            DecisionTreeClassifier(class_weight="balanced", random_state=SEED),
+            {"model__max_depth": [3, 4, 5, 6], "model__min_samples_leaf": [10, 20, 40]}),
+        "Random Forest": (
+            RandomForestClassifier(n_estimators=300, class_weight="balanced", random_state=SEED),
+            {"model__min_samples_leaf": [2, 5, 10], "model__max_features": ["sqrt", 0.3]}),
     }
 
     cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=SEED)
     rows, fitted = [], {}
     _, ax = plt.subplots(figsize=(6, 5))
 
-    for name, model in models.items():
-        pipe = build_pipeline(model, X)
-        cv_auc = cross_val_score(pipe, X_train, y_train, cv=cv, scoring="roc_auc").mean()
-        pipe.fit(X_train, y_train)
+    for name, (model, grid) in models.items():
+        search = GridSearchCV(build_pipeline(model, X), grid, cv=cv, scoring="roc_auc", n_jobs=-1)
+        search.fit(X_train, y_train)
+        pipe, cv_auc = search.best_estimator_, search.best_score_
+        print(name, search.best_params_)
         pred = pipe.predict(X_test)
         prob = pipe.predict_proba(X_test)[:, 1]
         rows.append({
@@ -76,12 +87,57 @@ def main():
     # pick on cross-validation so the test set stays unseen
     best = results.loc[results["cv_roc_auc"].idxmax(), "model"]
     print(f"\nbest model: {best}")
-    ConfusionMatrixDisplay.from_estimator(
-        fitted[best], X_test, y_test, display_labels=["good", "bad"], cmap="Blues")
-    plt.title(best)
+    model = fitted[best]
+    threshold = find_threshold(model, X_train, y_train, cv)
+    prob = model.predict_proba(X_test)[:, 1]
+    report = pd.DataFrame([score_at(y_test, prob, t) for t in (0.5, threshold)])
+    print(report.to_string(index=False))
+    report.to_csv("results/threshold.csv", index=False)
+
+    ConfusionMatrixDisplay.from_predictions(
+        y_test, (prob >= threshold).astype(int), display_labels=["good", "bad"], cmap="Blues")
+    plt.title(f"{best}, threshold {threshold:.2f}")
     plt.tight_layout()
     plt.savefig("results/confusion_matrix.png", dpi=150)
-    joblib.dump(fitted[best], "model.joblib")
+
+    plot_importance(model, X_test, y_test)
+    joblib.dump({"model": model, "threshold": threshold}, "model.joblib")
+
+
+def total_cost(y, pred):
+    missed = ((y == 1) & (pred == 0)).sum()
+    rejected = ((y == 0) & (pred == 1)).sum()
+    return int(missed * COST_MISSED_BAD + rejected * COST_REJECTED_GOOD)
+
+
+def find_threshold(model, X, y, cv):
+    # uses out-of-fold predictions on the training data only
+    prob = cross_val_predict(model, X, y, cv=cv, method="predict_proba")[:, 1]
+    options = [t / 100 for t in range(10, 91)]
+    return min(options, key=lambda t: total_cost(y, (prob >= t).astype(int)))
+
+
+def score_at(y, prob, threshold):
+    pred = (prob >= threshold).astype(int)
+    return {
+        "threshold": threshold,
+        "precision": round(precision_score(y, pred), 3),
+        "recall": round(recall_score(y, pred), 3),
+        "f1": round(f1_score(y, pred), 3),
+        "cost": total_cost(y, pred),
+    }
+
+
+def plot_importance(model, X, y):
+    imp = permutation_importance(
+        model, X, y, scoring="roc_auc", n_repeats=20, random_state=SEED, n_jobs=-1)
+    top = pd.Series(imp.importances_mean, index=X.columns).nlargest(10).sort_values()
+    plt.figure(figsize=(7, 5))
+    top.plot.barh()
+    plt.xlabel("drop in ROC-AUC when shuffled")
+    plt.title("Top 10 features")
+    plt.tight_layout()
+    plt.savefig("results/feature_importance.png", dpi=150)
 
 
 if __name__ == "__main__":
