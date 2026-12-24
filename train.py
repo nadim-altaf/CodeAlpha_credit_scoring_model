@@ -4,14 +4,16 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import pandas as pd
+from sklearn.calibration import CalibratedClassifierCV
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.inspection import permutation_importance
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (ConfusionMatrixDisplay, RocCurveDisplay, accuracy_score,
-                             f1_score, precision_score, recall_score, roc_auc_score)
-from sklearn.model_selection import (GridSearchCV, StratifiedKFold, cross_val_predict,
-                                     train_test_split)
+                             brier_score_loss, f1_score, precision_score, recall_score,
+                             roc_auc_score)
+from sklearn.model_selection import (GridSearchCV, RepeatedStratifiedKFold, StratifiedKFold,
+                                     cross_val_predict, cross_val_score, train_test_split)
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.tree import DecisionTreeClassifier
@@ -61,11 +63,15 @@ def main():
         search.fit(X_train, y_train)
         pipe, cv_auc = search.best_estimator_, search.best_score_
         print(name, search.best_params_)
+        repeated = RepeatedStratifiedKFold(n_splits=5, n_repeats=5, random_state=SEED)
+        spread = cross_val_score(pipe, X_train, y_train, cv=repeated, scoring="roc_auc", n_jobs=-1)
         pred = pipe.predict(X_test)
         prob = pipe.predict_proba(X_test)[:, 1]
         rows.append({
             "model": name,
             "cv_roc_auc": cv_auc,
+            "repeated_cv_mean": spread.mean(),
+            "repeated_cv_std": spread.std(),
             "accuracy": accuracy_score(y_test, pred),
             "precision": precision_score(y_test, pred),
             "recall": recall_score(y_test, pred),
@@ -87,9 +93,14 @@ def main():
     # pick on cross-validation so the test set stays unseen
     best = results.loc[results["cv_roc_auc"].idxmax(), "model"]
     print(f"\nbest model: {best}")
-    model = fitted[best]
+    # reweighted classes distort probabilities, so calibrate them
+    model = CalibratedClassifierCV(fitted[best], method="sigmoid", cv=5)
+    model.fit(X_train, y_train)
     threshold = find_threshold(model, X_train, y_train, cv)
     prob = model.predict_proba(X_test)[:, 1]
+    raw = fitted[best].predict_proba(X_test)[:, 1]
+    print(f"brier score: {brier_score_loss(y_test, raw):.3f} before calibration, "
+          f"{brier_score_loss(y_test, prob):.3f} after")
     report = pd.DataFrame([score_at(y_test, prob, t) for t in (0.5, threshold)])
     print(report.to_string(index=False))
     report.to_csv("results/threshold.csv", index=False)
@@ -101,7 +112,10 @@ def main():
     plt.savefig("results/confusion_matrix.png", dpi=150)
 
     plot_importance(model, X_test, y_test)
-    joblib.dump({"model": model, "threshold": threshold}, "model.joblib")
+    # typical applicant, used to explain individual decisions
+    typical = {c: X_train[c].median() if X_train[c].dtype.kind in "if" else X_train[c].mode()[0]
+               for c in X_train.columns}
+    joblib.dump({"model": model, "threshold": threshold, "typical": typical}, "model.joblib")
 
 
 def total_cost(y, pred):
