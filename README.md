@@ -27,6 +27,7 @@ Sex, marital status and foreign worker status are not used by the model. Age is 
 - 80/20 stratified split.
 - Each model is tuned with 5-fold grid search on the training set, scored by ROC-AUC.
 - The model with the best cross-validation score is chosen.
+- Its probabilities are calibrated, so a 40% risk means roughly 4 in 10 similar applicants default.
 - The decision threshold is set on out-of-fold training predictions to minimise cost. A missed
   bad applicant costs 5 and a rejected good one costs 1, as given in the dataset notes.
 
@@ -40,15 +41,25 @@ Test set of 200 applicants. Precision, recall and F1 are for the "bad" class, at
 | Decision Tree | 0.715 | 0.625 | 0.429 | 0.750 | 0.545 | 0.734 |
 | Random Forest | 0.796 | 0.775 | 0.615 | 0.667 | 0.640 | 0.800 |
 
-Random Forest has the best cross-validation score. On the test set it is about level with
+Repeated cross-validation on the training set (5 folds, 5 repeats), ROC-AUC:
+
+| Model | Mean | Std |
+|---|---|---|
+| Logistic Regression | 0.774 | 0.041 |
+| Decision Tree | 0.719 | 0.043 |
+| Random Forest | 0.795 | 0.032 |
+
+Random Forest scores highest in cross-validation. On the test set it is about level with
 Logistic Regression.
 
-Effect of the threshold on Random Forest:
+Calibration lowers the Brier score (smaller is better) from 0.172 to 0.157.
+
+Effect of the threshold on the calibrated Random Forest:
 
 | Threshold | Precision | Recall | F1 | Cost |
 |---|---|---|---|---|
-| 0.50 | 0.615 | 0.667 | 0.640 | 125 |
-| 0.32 | 0.421 | 0.883 | 0.570 | 108 |
+| 0.50 | 0.681 | 0.533 | 0.598 | 155 |
+| 0.18 | 0.409 | 0.867 | 0.556 | 115 |
 
 The lower threshold catches many more bad applicants and lowers the cost, but it also rejects
 more good ones.
@@ -65,9 +76,13 @@ more good ones.
 pip install -r requirements.txt
 python train.py
 python predict.py
+streamlit run app.py
 ```
+
+`predict.py` prints the risk and the main factors behind it. It also accepts a JSON file with
+the same fields as the example applicant: `python predict.py applicant.json`.
 
 ## Limitations
 
 The data is small and old, so this is a learning project and not fit for real lending decisions.
-The risk score is not a calibrated probability, because the classes are reweighted.
+The factors shown change one answer at a time, so they do not add up to the total risk.
