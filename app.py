@@ -1,35 +1,178 @@
+import os
+
+import altair as alt
 import joblib
 import pandas as pd
 import streamlit as st
 
+import train
+from features import add_features, load_raw
 from predict import applicant, score
 
-st.title("Credit Scoring")
-st.caption("Student project on the German Credit dataset. Not for real lending decisions.")
+st.set_page_config(page_title="Credit Scoring", page_icon="💳", layout="wide")
 
-data = pd.read_csv("data/credit.csv")
-saved = joblib.load("model.joblib")
+LABELS = {
+    "amount": "Loan amount (DM)",
+    "months_loan_duration": "Duration (months)",
+    "purpose": "Purpose",
+    "installment_rate": "Instalment as share of disposable income",
+    "other_debtors": "Co-applicant or guarantor",
+    "checking_balance": "Checking account",
+    "savings_balance": "Savings",
+    "existing_credits": "Credits at this bank",
+    "installment_plan": "Other instalment plans",
+    "property": "Most valuable property",
+    "housing": "Housing",
+    "credit_history": "Credit history",
+    "employment_length": "Time in current job",
+    "job": "Job type",
+    "residence_history": "Time at current address",
+    "age": "Age",
+    "dependents": "Dependents",
+    "telephone": "Registered telephone",
+}
+CODES = {
+    "existing_credits": {1: "1", 2: "2 to 3", 3: "4 to 5", 4: "6 or more"},
+    "residence_history": {1: "under 1 year", 2: "1 to 4 years", 3: "4 to 7 years",
+                          4: "7 years or more"},
+}
+GROUPS = {
+    "Loan request": ["amount", "months_loan_duration", "purpose", "installment_rate",
+                     "other_debtors"],
+    "Money and debts": ["checking_balance", "savings_balance", "existing_credits",
+                        "installment_plan", "property", "housing"],
+    "History and profile": ["credit_history", "employment_length", "job",
+                            "residence_history", "age", "dependents", "telephone"],
+}
 
-answers = {}
-columns = st.columns(2)
-for i, (name, default) in enumerate(applicant.items()):
-    box = columns[i % 2]
-    label = name.replace("_", " ").capitalize()
+
+@st.cache_resource(show_spinner="Training the models, this takes a minute...")
+def load_model():
+    if not os.path.exists("model.joblib"):
+        train.main()
+    return joblib.load("model.joblib")
+
+
+@st.cache_data
+def load_applicants():
+    return load_raw()
+
+
+def widget(column, name, data):
+    default = applicant[name]
+    label = LABELS[name]
+    if name in CODES:
+        return column.selectbox(label, list(CODES[name]), index=default - 1,
+                                format_func=CODES[name].get)
     if isinstance(default, str):
         options = sorted(data[name].unique())
-        answers[name] = box.selectbox(label, options, index=options.index(default))
-    else:
-        low, high = int(data[name].min()), int(data[name].max())
-        answers[name] = box.number_input(label, low, high, default)
+        return column.selectbox(label, options, index=options.index(default))
+    return column.number_input(label, int(data[name].min()), int(data[name].max()), default)
 
-if st.button("Check risk"):
+
+def bar_chart(frame, x, y, x_title):
+    chart = alt.Chart(frame).mark_bar(color="#1f5eff", cornerRadiusEnd=4).encode(
+        x=alt.X(x, title=x_title), y=alt.Y(y, title=None, sort=None,
+                                           axis=alt.Axis(labelLimit=320)))
+    st.altair_chart(chart, width="stretch")
+
+
+def assess_tab(saved, data):
+    with st.form("applicant"):
+        answers = {}
+        for column, (title, names) in zip(st.columns(3), GROUPS.items()):
+            column.subheader(title)
+            for name in names:
+                answers[name] = widget(column, name, data)
+        submitted = st.form_submit_button("Check creditworthiness", type="primary",
+                                          width="stretch")
+    if not submitted:
+        return
+
+    answers = {name: answers[name] for name in applicant}
     risk, effects = score(answers, saved)
-    st.metric("Chance of default", f"{risk:.0%}")
-    if risk >= saved["threshold"]:
-        st.error("High risk")
-    else:
-        st.success("Low risk")
-    st.subheader("What moved the score")
-    top = pd.Series(effects).sort_values(key=abs, ascending=False).head(6)
-    st.bar_chart(top * 100, horizontal=True)
-    st.caption("Percentage points compared with a typical applicant.")
+    threshold = saved["threshold"]
+
+    st.divider()
+    left, right = st.columns([1, 2])
+    with left:
+        st.metric("Chance of default", f"{risk:.0%}")
+        st.progress(float(risk))
+        if risk >= threshold:
+            st.error("**High risk**: review before approving")
+        else:
+            st.success("**Low risk**: creditworthy")
+        st.caption(f"Applications at {threshold:.0%} or above are marked high risk.")
+        built = add_features(pd.DataFrame([answers])).iloc[0]
+        st.markdown(f"**Monthly repayment:** {built['monthly_payment']:,.0f} DM")
+    with right:
+        st.markdown("**What moved this result**")
+        top = pd.Series(effects).sort_values(key=abs, ascending=False).head(6)
+        frame = pd.DataFrame({"factor": [LABELS[n] for n in top.index],
+                              "points": top.values * 100})
+        chart = alt.Chart(frame).mark_bar(cornerRadiusEnd=4).encode(
+            x=alt.X("points", title="change in risk (percentage points)"),
+            y=alt.Y("factor", title=None, sort=None, axis=alt.Axis(labelLimit=320)),
+            color=alt.condition("datum.points > 0", alt.value("#d64545"),
+                                alt.value("#2e9e6b")))
+        st.altair_chart(chart, width="stretch")
+        st.caption("Red raises risk, green lowers it, compared with a typical applicant.")
+
+
+def performance_tab():
+    metrics = pd.read_csv("results/metrics.csv")
+    best = metrics.loc[metrics["cv_roc_auc"].idxmax()]
+    st.subheader(f"Selected model: {best['model']}")
+    boxes = st.columns(4)
+    for box, (title, key) in zip(boxes, [("Precision", "precision"), ("Recall", "recall"),
+                                         ("F1-Score", "f1"), ("ROC-AUC", "roc_auc")]):
+        box.metric(title, f"{best[key]:.2f}")
+    st.caption("Test set, high-risk class, cut-off 0.50.")
+
+    st.markdown("**All models**")
+    table = metrics[["model", "precision", "recall", "f1", "roc_auc", "accuracy", "cv_roc_auc"]]
+    table.columns = ["Model", "Precision", "Recall", "F1-Score", "ROC-AUC", "Accuracy",
+                     "CV ROC-AUC"]
+    st.dataframe(table, hide_index=True, width="stretch")
+
+    st.markdown("**Effect of the cut-off**")
+    cut = pd.read_csv("results/threshold.csv")
+    cut.columns = ["Cut-off", "Precision", "Recall", "F1-Score", "Cost"]
+    st.dataframe(cut, hide_index=True, width="stretch")
+
+    left, right = st.columns(2)
+    left.image("results/roc_curve.png")
+    right.image("results/confusion_matrix.png")
+
+
+def insights_tab(data):
+    data = data.assign(bad=(data["default"] == 2) * 100)
+    first, second, third = st.columns(3)
+    first.metric("Applicants", f"{len(data):,}")
+    second.metric("Defaulted", f"{data['bad'].mean():.0f}%")
+    third.metric("Median loan", f"{data['amount'].median():,.0f} DM")
+
+    choice = st.selectbox("Default rate by", ["credit_history", "checking_balance",
+                                              "savings_balance", "installment_rate",
+                                              "employment_length", "purpose"],
+                          format_func=LABELS.get)
+    rates = data.groupby(choice)["bad"].mean().sort_values(ascending=False).reset_index()
+    bar_chart(rates, "bad", choice, "defaulted (%)")
+
+    st.markdown("**Features that matter most to the model**")
+    st.image("results/feature_importance.png", width=750)
+
+
+st.title("💳 Credit Scoring")
+st.write("Estimate an applicant's chance of default from their financial history.")
+
+saved_model = load_model()
+applicants = load_applicants()
+assess, performance, insights = st.tabs(["Check an applicant", "Model performance",
+                                         "Data insights"])
+with assess:
+    assess_tab(saved_model, applicants)
+with performance:
+    performance_tab()
+with insights:
+    insights_tab(applicants)
