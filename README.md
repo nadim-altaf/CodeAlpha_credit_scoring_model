@@ -90,7 +90,3 @@ the models on first start if needed.
 `predict.py` prints the risk and the main factors behind it. It also accepts a JSON file with
 the same fields as the example applicant: `python predict.py applicant.json`.
 
-## Limitations
-
-The data is small and old, so this is a learning project and not fit for real lending decisions.
-The factors shown change one answer at a time, so they do not add up to the total risk.
