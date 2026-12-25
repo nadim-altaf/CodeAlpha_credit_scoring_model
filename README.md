@@ -8,17 +8,24 @@ Built as Task 1 of the CodeAlpha internship.
 German Credit data (Statlog, UCI Machine Learning Repository, CC BY 4.0): 1000 applicants,
 700 good and 300 bad. The CSV comes from
 [this mirror](https://github.com/stedy/Machine-Learning-with-R-datasets).
-It has no income column, so `installment_rate` (payment as a share of disposable income)
-is used instead.
+
+The commonly shared copy has wrong descriptions for several fields, including credit history,
+savings and checking account. `labels.py` corrects them using
+[Groemping (2019)](https://www1.beuth-hochschule.de/FB_II/reports/Report-2019-004.pdf).
+
+Financial history used: payment history, existing credits and other instalment plans (debts),
+savings and checking account, and the instalment as a share of disposable income. The data has
+no raw income figure.
 
 ## Features
 
 - `monthly_payment`: loan amount / duration
-- `amount_per_dependent`: loan amount / dependents
-- `debt_burden`: installment rate x number of existing credits
-- `bad_history`: delayed or critical credit history
-- `no_savings`: low or unknown savings
+- `debt_burden`: instalment share of income (level 1 to 4) x number of credits
+- `past_payment_problem`: past delays or a critical account
+- `low_savings`: no savings account or below 100 DM
 - `overdrawn`: negative checking balance
+- `other_debt_plan`: instalment plans with a bank or store
+- `stable_job`: 4 years or more in the current job
 
 Sex, marital status and foreign worker status are not used by the model. Age is kept.
 
@@ -37,29 +44,27 @@ Test set of 200 applicants. Precision, recall and F1 are for the "bad" class, at
 
 | Model | CV ROC-AUC | Accuracy | Precision | Recall | F1 | ROC-AUC |
 |---|---|---|---|---|---|---|
-| Logistic Regression | 0.773 | 0.750 | 0.558 | 0.800 | 0.658 | 0.801 |
-| Decision Tree | 0.715 | 0.625 | 0.429 | 0.750 | 0.545 | 0.734 |
-| Random Forest | 0.796 | 0.775 | 0.615 | 0.667 | 0.640 | 0.800 |
+| Logistic Regression | 0.776 | 0.735 | 0.541 | 0.767 | 0.634 | 0.795 |
+| Decision Tree | 0.734 | 0.610 | 0.418 | 0.767 | 0.541 | 0.725 |
+| Random Forest | 0.795 | 0.780 | 0.621 | 0.683 | 0.651 | 0.806 |
 
 Repeated cross-validation on the training set (5 folds, 5 repeats), ROC-AUC:
 
 | Model | Mean | Std |
 |---|---|---|
-| Logistic Regression | 0.774 | 0.041 |
-| Decision Tree | 0.719 | 0.043 |
-| Random Forest | 0.795 | 0.032 |
+| Logistic Regression | 0.773 | 0.043 |
+| Decision Tree | 0.728 | 0.037 |
+| Random Forest | 0.790 | 0.035 |
 
-Random Forest scores highest in cross-validation. On the test set it is about level with
-Logistic Regression.
-
-Calibration lowers the Brier score (smaller is better) from 0.172 to 0.157.
+Random Forest scores highest in cross-validation. On the test set it is close to Logistic
+Regression.
 
 Effect of the threshold on the calibrated Random Forest:
 
 | Threshold | Precision | Recall | F1 | Cost |
 |---|---|---|---|---|
-| 0.50 | 0.681 | 0.533 | 0.598 | 155 |
-| 0.18 | 0.409 | 0.867 | 0.556 | 115 |
+| 0.50 | 0.707 | 0.483 | 0.574 | 167 |
+| 0.20 | 0.450 | 0.833 | 0.585 | 111 |
 
 The lower threshold catches many more bad applicants and lowers the cost, but it also rejects
 more good ones.
@@ -78,6 +83,9 @@ python train.py
 python predict.py
 streamlit run app.py
 ```
+
+The web app has three tabs: check an applicant, model performance and data insights. It trains
+the models on first start if needed.
 
 `predict.py` prints the risk and the main factors behind it. It also accepts a JSON file with
 the same fields as the example applicant: `python predict.py applicant.json`.
