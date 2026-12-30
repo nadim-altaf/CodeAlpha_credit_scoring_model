@@ -7,7 +7,7 @@ import streamlit as st
 
 import train
 from features import add_features, load_raw
-from predict import applicant, score
+from predict import applicant, loan_options, score, score_many
 
 st.set_page_config(page_title="Credit Scoring", page_icon="💳", layout="wide")
 
@@ -118,6 +118,48 @@ def assess_tab(saved, data):
         st.altair_chart(chart, width="stretch")
         st.caption("Red raises risk, green lowers it, compared with a typical applicant.")
 
+    st.markdown("**Other loan terms for this applicant**")
+    options = loan_options(answers, saved)
+    options["monthly"] = options["amount"] / options["months_loan_duration"]
+    options = options[["amount", "months_loan_duration", "monthly", "chance_of_default",
+                       "decision"]]
+    options["chance_of_default"] *= 100
+    st.dataframe(options, hide_index=True, width="stretch", column_config={
+        "amount": st.column_config.NumberColumn("Loan amount (DM)"),
+        "months_loan_duration": st.column_config.NumberColumn("Months"),
+        "monthly": st.column_config.NumberColumn("Monthly repayment (DM)", format="%.0f"),
+        "chance_of_default": st.column_config.NumberColumn("Chance of default", format="%.0f%%"),
+        "decision": "Decision",
+    })
+    st.caption("All other answers stay the same. These are model estimates from a small dataset, "
+               "so a smaller loan does not always score lower.")
+
+
+def batch_tab(saved, data):
+    st.write("Upload a CSV file with one applicant per row.")
+    sample = data[list(applicant)].head(10).to_csv(index=False)
+    st.download_button("Download sample file", sample, "applicants.csv", "text/csv")
+    upload = st.file_uploader("Applicants file", type="csv")
+    if upload is None:
+        return
+    try:
+        result = score_many(pd.read_csv(upload), saved)
+    except ValueError as error:
+        st.error(str(error))
+        return
+
+    high = (result["decision"] == "high risk").sum()
+    first, second, third = st.columns(3)
+    first.metric("Applicants", len(result))
+    second.metric("High risk", int(high))
+    third.metric("Low risk", int(len(result) - high))
+    result = result.sort_values("chance_of_default", ascending=False)
+    front = ["chance_of_default", "decision"]
+    st.dataframe(result[front + [c for c in result.columns if c not in front]],
+                 hide_index=True, width="stretch")
+    st.download_button("Download results", result.to_csv(index=False), "results.csv",
+                       "text/csv", type="primary")
+
 
 def performance_tab():
     metrics = pd.read_csv("results/metrics.csv")
@@ -168,10 +210,12 @@ st.write("Estimate an applicant's chance of default from their financial history
 
 saved_model = load_model()
 applicants = load_applicants()
-assess, performance, insights = st.tabs(["Check an applicant", "Model performance",
-                                         "Data insights"])
+assess, batch, performance, insights = st.tabs(
+    ["Check an applicant", "Check many applicants", "Model performance", "Data insights"])
 with assess:
     assess_tab(saved_model, applicants)
+with batch:
+    batch_tab(saved_model, applicants)
 with performance:
     performance_tab()
 with insights:
