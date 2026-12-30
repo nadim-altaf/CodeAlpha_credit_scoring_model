@@ -50,7 +50,7 @@ def main():
             DecisionTreeClassifier(class_weight="balanced", random_state=SEED),
             {"model__max_depth": [3, 4, 5, 6], "model__min_samples_leaf": [10, 20, 40]}),
         "Random Forest": (
-            RandomForestClassifier(n_estimators=300, class_weight="balanced", random_state=SEED),
+            RandomForestClassifier(n_estimators=100, class_weight="balanced", random_state=SEED),
             {"model__min_samples_leaf": [2, 5, 10], "model__max_features": ["sqrt", 0.3]}),
     }
 
