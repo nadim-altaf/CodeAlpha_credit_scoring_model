@@ -46,7 +46,7 @@ Test set of 200 applicants. Precision, recall and F1 are for the "bad" class, at
 |---|---|---|---|---|---|---|
 | Logistic Regression | 0.776 | 0.735 | 0.541 | 0.767 | 0.634 | 0.795 |
 | Decision Tree | 0.734 | 0.610 | 0.418 | 0.767 | 0.541 | 0.725 |
-| Random Forest | 0.795 | 0.780 | 0.621 | 0.683 | 0.651 | 0.806 |
+| Random Forest | 0.794 | 0.765 | 0.597 | 0.667 | 0.630 | 0.802 |
 
 Repeated cross-validation on the training set (5 folds, 5 repeats), ROC-AUC:
 
@@ -54,7 +54,7 @@ Repeated cross-validation on the training set (5 folds, 5 repeats), ROC-AUC:
 |---|---|---|
 | Logistic Regression | 0.773 | 0.043 |
 | Decision Tree | 0.728 | 0.037 |
-| Random Forest | 0.790 | 0.035 |
+| Random Forest | 0.789 | 0.034 |
 
 Random Forest scores highest in cross-validation. On the test set it is close to Logistic
 Regression.
@@ -63,8 +63,8 @@ Effect of the threshold on the calibrated Random Forest:
 
 | Threshold | Precision | Recall | F1 | Cost |
 |---|---|---|---|---|
-| 0.50 | 0.707 | 0.483 | 0.574 | 167 |
-| 0.20 | 0.450 | 0.833 | 0.585 | 111 |
+| 0.50 | 0.714 | 0.500 | 0.588 | 162 |
+| 0.22 | 0.467 | 0.833 | 0.599 | 107 |
 
 The lower threshold catches many more bad applicants and lowers the cost, but it also rejects
 more good ones.
@@ -84,7 +84,10 @@ python predict.py
 streamlit run app.py
 ```
 
-The web app has three tabs: check an applicant, model performance and data insights. It trains
+The app can also score a whole CSV file of applicants and compare other loan amounts and
+durations for one applicant.
+
+The web app has four tabs: check an applicant, check many applicants, model performance and data insights. It trains
 the models on first start if needed.
 
 `predict.py` prints the risk and the main factors behind it. It also accepts a JSON file with
