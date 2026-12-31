@@ -3,8 +3,8 @@ import pytest
 from sklearn.linear_model import LogisticRegression
 
 from features import load_data, load_raw
-from predict import applicant, loan_options, score, score_many
-from train import build_pipeline, total_cost
+from predict import applicant, make_report, loan_options, score, score_many
+from train import build_pipeline, group_report, total_cost
 
 
 @pytest.fixture(scope="module")
@@ -59,3 +59,17 @@ def test_missed_bad_applicant_costs_more():
     y = pd.Series([1, 0])
     assert total_cost(y, pd.Series([0, 0])) == 5
     assert total_cost(y, pd.Series([1, 1])) == 1
+
+
+def test_report_contains_decision(saved):
+    risk, effects = score(applicant, saved)
+    text = make_report(applicant, risk, effects, saved["threshold"])
+    assert "Decision:" in text and "amount: 3000" in text
+
+
+def test_group_report():
+    age = pd.Series([22, 25, 50, 60])
+    y = pd.Series([1, 0, 1, 0])
+    report = group_report(age, y, pd.Series([True, True, False, False]))
+    assert list(report["applicants"]) == [2, 2]
+    assert list(report["bad_caught"]) == [1.0, 0.0]

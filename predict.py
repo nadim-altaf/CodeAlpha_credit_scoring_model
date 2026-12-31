@@ -77,6 +77,18 @@ def loan_options(applicant, saved):
     return score_many(pd.DataFrame(rows), saved)
 
 
+def make_report(applicant, risk, effects, threshold):
+    """Plain text summary of one decision."""
+    lines = ["Credit risk report", "",
+             f"Chance of default: {risk:.0%}",
+             f"Cut-off: {threshold:.0%}",
+             f"Decision: {'high risk' if risk >= threshold else 'low risk'}", "",
+             "Effect of each answer compared with a typical applicant (percentage points):"]
+    for name, effect in sorted(effects.items(), key=lambda e: -abs(e[1])):
+        lines.append(f"  {name.replace('_', ' ')}: {applicant[name]} ({effect * 100:+.1f})")
+    return "\n".join(lines) + "\n"
+
+
 def main():
     data = applicant
     if len(sys.argv) > 1:
