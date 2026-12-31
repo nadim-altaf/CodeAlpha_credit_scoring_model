@@ -71,6 +71,20 @@ Effect of the threshold on the calibrated Random Forest:
 The lower threshold catches many more bad applicants and lowers the cost, but it also rejects
 more good ones.
 
+### Fairness check by age
+
+Random Forest at its own cut-off, on the test set:
+
+| Age | Applicants | Actually defaulted | Marked high risk | Defaulters caught | Good wrongly marked |
+|---|---|---|---|---|---|
+| under 30 | 79 | 43% | 63% | 79% | 51% |
+| 30 to 45 | 76 | 24% | 46% | 94% | 31% |
+| over 45 | 45 | 18% | 49% | 75% | 43% |
+
+Good applicants under 30 are marked high risk more often than those aged 30 to 45. Age is a model
+input, and this gap would need to be addressed before any real use. The groups are small, so the
+figures are rough.
+
 ![ROC curves](results/roc_curve.png)
 
 ![Confusion matrix](results/confusion_matrix.png)
@@ -88,7 +102,7 @@ streamlit run app.py
 
 The web app has four tabs: check an applicant, check many applicants, model performance and
 data insights. It trains the models on first start if needed. It can score a whole CSV file and
-compare other loan amounts and durations for one applicant.
+compare other loan amounts and durations for one applicant, with a downloadable report.
 
 `predict.py` prints the risk and the main factors behind it. It also accepts a JSON file with
 the same fields as the example applicant: `python predict.py applicant.json`.
