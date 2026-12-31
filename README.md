@@ -1,9 +1,65 @@
 # Credit Scoring Model
 
-Predicts whether a loan applicant is a good or bad credit risk from their financial history.
-Built as Task 1 of the CodeAlpha internship.
+[![tests](https://github.com/nadim-altaf/CodeAlpha_credit_scoring_model/actions/workflows/tests.yml/badge.svg)](https://github.com/nadim-altaf/CodeAlpha_credit_scoring_model/actions/workflows/tests.yml)
 
-![App showing a risk result](docs/app.png)
+Estimates how likely a loan applicant is to default, using their financial history, and explains
+the result. Built as Task 1 of the CodeAlpha internship.
+
+![A scored applicant with the factors behind the result](docs/app.png)
+
+## Highlights
+
+- **Three models compared:** Logistic Regression, Decision Tree and Random Forest.
+- **Test results:** ROC-AUC 0.80. At the chosen cut-off, recall is 0.83 and precision is 0.47.
+- **Explained decisions:** each result shows which answers raised or lowered the risk.
+- **Web app:** score one applicant or a whole CSV file, compare loan terms and download a report.
+- **Checked for fairness:** results are compared across age groups.
+
+## Quick start
+
+Needs Python 3.10 or newer.
+
+```
+git clone https://github.com/nadim-altaf/CodeAlpha_credit_scoring_model.git
+cd CodeAlpha_credit_scoring_model
+python -m venv .venv
+```
+
+Activate the environment with `.venv\Scripts\activate` on Windows, or
+`source .venv/bin/activate` on macOS and Linux. Then run:
+
+```
+pip install -r requirements.txt
+python train.py
+streamlit run app.py
+```
+
+Training takes about a minute. To score the example applicant in the terminal, run
+`python predict.py`, or `python predict.py applicant.json` with your own JSON file using the
+same fields.
+
+## The app
+
+| Tab | What it does |
+|---|---|
+| Check an applicant | Chance of default, decision, reasons, other loan terms, report download |
+| Check many applicants | Scores a CSV file and downloads the decisions |
+| Model performance | Metrics, ROC curves, confusion matrix and fairness table |
+| Data insights | Default rates and the most important features |
+
+![Applicant form](docs/form.png)
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[Raw data] --> B[Correct labels]
+    B --> C[Build features]
+    C --> D[Tune 3 models]
+    D --> E[Calibrate best]
+    E --> F[Choose cut-off]
+    F --> G[App]
+```
 
 ## Dataset
 
@@ -71,7 +127,13 @@ Effect of the threshold on the calibrated Random Forest:
 The lower threshold catches many more bad applicants and lowers the cost, but it also rejects
 more good ones.
 
-### Fairness check by age
+![ROC curves](results/roc_curve.png)
+
+![Confusion matrix](results/confusion_matrix.png)
+
+![Feature importance](results/feature_importance.png)
+
+## Fairness
 
 Random Forest at its own cut-off, on the test set:
 
@@ -101,27 +163,17 @@ figures are rough.
 Without age the gap is smaller, but mostly because older good applicants are marked more often.
 Age is still in the model, and the gap is an open issue.
 
-![ROC curves](results/roc_curve.png)
+## Project structure
 
-![Confusion matrix](results/confusion_matrix.png)
-
-![Feature importance](results/feature_importance.png)
-
-## Run
-
-```
-pip install -r requirements.txt
-python train.py
-python predict.py
-streamlit run app.py
-```
-
-The web app has four tabs: check an applicant, check many applicants, model performance and
-data insights. It trains the models on first start if needed. It can score a whole CSV file and
-compare other loan amounts and durations for one applicant, with a downloadable report.
-
-`predict.py` prints the risk and the main factors behind it. It also accepts a JSON file with
-the same fields as the example applicant: `python predict.py applicant.json`.
+| File | Purpose |
+|---|---|
+| `labels.py` | Corrects the dataset's descriptions |
+| `features.py` | Loads the data and builds features |
+| `train.py` | Tunes, compares and saves the model, and writes `results/` |
+| `predict.py` | Scores applicants and explains results |
+| `app.py` | Streamlit web app |
+| `age_check.py` | Compares the model with and without age |
+| `tests/` | Automated tests |
 
 ## Tests
 
@@ -129,3 +181,9 @@ the same fields as the example applicant: `python predict.py applicant.json`.
 pip install pytest
 python -m pytest
 ```
+
+GitHub Actions runs these on every push.
+
+## Built with
+
+Python, pandas, scikit-learn, Matplotlib and Streamlit.
