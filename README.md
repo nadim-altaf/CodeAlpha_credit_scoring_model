@@ -85,6 +85,22 @@ Good applicants under 30 are marked high risk more often than those aged 30 to 4
 input, and this gap would need to be addressed before any real use. The groups are small, so the
 figures are rough.
 
+### Would removing age help?
+
+`python age_check.py` compares the model with and without age, averaged over five splits of all
+1000 applicants. These figures use a different method from the table above.
+
+| | With age | Without age |
+|---|---|---|
+| ROC-AUC | 0.799 | 0.796 |
+| Cost | 519 | 537 |
+| Good wrongly marked, under 30 | 69% | 65% |
+| Good wrongly marked, 30 to 45 | 50% | 57% |
+| Good wrongly marked, over 45 | 47% | 51% |
+
+Without age the gap is smaller, but mostly because older good applicants are marked more often.
+Age is still in the model, and the gap is an open issue.
+
 ![ROC curves](results/roc_curve.png)
 
 ![Confusion matrix](results/confusion_matrix.png)
