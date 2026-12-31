@@ -7,7 +7,7 @@ import streamlit as st
 
 import train
 from features import add_features, load_raw
-from predict import applicant, loan_options, score, score_many
+from predict import applicant, loan_options, make_report, score, score_many
 
 st.set_page_config(page_title="Credit Scoring", page_icon="💳", layout="wide")
 
@@ -48,7 +48,7 @@ GROUPS = {
 
 @st.cache_resource(show_spinner="Training the models, this takes a minute...")
 def load_model():
-    if not os.path.exists("model.joblib"):
+    if not all(map(os.path.exists, ["model.joblib", "results/fairness.csv"])):
         train.main()
     return joblib.load("model.joblib")
 
@@ -105,6 +105,8 @@ def assess_tab(saved, data):
         st.caption(f"Applications at {threshold:.0%} or above are marked high risk.")
         built = add_features(pd.DataFrame([answers])).iloc[0]
         st.markdown(f"**Monthly repayment:** {built['monthly_payment']:,.0f} DM")
+        st.download_button("Download report", make_report(answers, risk, effects, threshold),
+                           "credit_report.txt", on_click="ignore")
     with right:
         st.markdown("**What moved this result**")
         top = pd.Series(effects).sort_values(key=abs, ascending=False).head(6)
@@ -185,6 +187,21 @@ def performance_tab():
     left, right = st.columns(2)
     left.image("results/roc_curve.png")
     right.image("results/confusion_matrix.png")
+
+    st.markdown("**Fairness check by age group**")
+    groups = pd.read_csv("results/fairness.csv")
+    for column in groups.columns[2:]:
+        groups[column] *= 100
+    percent = st.column_config.NumberColumn
+    st.dataframe(groups, hide_index=True, width="stretch", column_config={
+        "age_group": "Age group",
+        "applicants": "Applicants",
+        "actually_bad": percent("Actually defaulted", format="%.0f%%"),
+        "flagged_high_risk": percent("Marked high risk", format="%.0f%%"),
+        "bad_caught": percent("Defaulters caught", format="%.0f%%"),
+        "good_wrongly_flagged": percent("Good wrongly marked", format="%.0f%%"),
+    })
+    st.caption("Test set with the model's own cut-off. Small groups give rough figures.")
 
 
 def insights_tab(data):

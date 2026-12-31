@@ -112,6 +112,8 @@ def main():
     plt.savefig("results/confusion_matrix.png", dpi=150)
 
     plot_importance(model, X_test, y_test)
+    group_report(X_test["age"], y_test, prob >= threshold).to_csv(
+        "results/fairness.csv", index=False)
     # typical applicant, used to explain individual decisions
     typical = {c: X_train[c].median() if X_train[c].dtype.kind in "if" else X_train[c].mode()[0]
                for c in X_train.columns}
@@ -140,6 +142,26 @@ def score_at(y, prob, threshold):
         "f1": round(f1_score(y, pred), 3),
         "cost": total_cost(y, pred),
     }
+
+
+def group_report(age, y, flagged):
+    """Compare how the model treats different age groups."""
+    frame = pd.DataFrame({
+        "group": pd.cut(age, [0, 29, 45, 200], labels=["under 30", "30 to 45", "over 45"]),
+        "bad": y.astype(bool),
+        "flagged": flagged,
+    })
+    rows = []
+    for name, part in frame.groupby("group", observed=True):
+        rows.append({
+            "age_group": name,
+            "applicants": len(part),
+            "actually_bad": round(part["bad"].mean(), 3),
+            "flagged_high_risk": round(part["flagged"].mean(), 3),
+            "bad_caught": round(part.loc[part["bad"], "flagged"].mean(), 3),
+            "good_wrongly_flagged": round(part.loc[~part["bad"], "flagged"].mean(), 3),
+        })
+    return pd.DataFrame(rows)
 
 
 def plot_importance(model, X, y):

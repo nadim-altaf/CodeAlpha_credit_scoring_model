@@ -1,0 +1,4 @@
+age_group,applicants,actually_bad,flagged_high_risk,bad_caught,good_wrongly_flagged
+under 30,79,0.43,0.633,0.794,0.511
+30 to 45,76,0.237,0.461,0.944,0.31
+over 45,45,0.178,0.489,0.75,0.432
