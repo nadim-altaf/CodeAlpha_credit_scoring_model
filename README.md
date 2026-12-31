@@ -3,6 +3,8 @@
 Predicts whether a loan applicant is a good or bad credit risk from their financial history.
 Built as Task 1 of the CodeAlpha internship.
 
+![App showing a risk result](docs/app.png)
+
 ## Dataset
 
 German Credit data (Statlog, UCI Machine Learning Repository, CC BY 4.0): 1000 applicants,
@@ -84,12 +86,16 @@ python predict.py
 streamlit run app.py
 ```
 
-The app can also score a whole CSV file of applicants and compare other loan amounts and
-durations for one applicant.
-
-The web app has four tabs: check an applicant, check many applicants, model performance and data insights. It trains
-the models on first start if needed.
+The web app has four tabs: check an applicant, check many applicants, model performance and
+data insights. It trains the models on first start if needed. It can score a whole CSV file and
+compare other loan amounts and durations for one applicant.
 
 `predict.py` prints the risk and the main factors behind it. It also accepts a JSON file with
 the same fields as the example applicant: `python predict.py applicant.json`.
 
+## Tests
+
+```
+pip install pytest
+python -m pytest
+```
